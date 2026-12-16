@@ -8,6 +8,7 @@ use craft\helpers\Json;
 use craft\web\Controller;
 use furbo\craftmailomat\CraftMailomat;
 use furbo\craftmailomat\events\MailomatWebhookEvent;
+use putyourlightson\campaign\Campaign;
 use yii\log\Logger;
 use yii\web\ForbiddenHttpException;
 use yii\web\MethodNotAllowedHttpException;
@@ -63,9 +64,6 @@ class WebhookController extends Controller
             return $this->asJson(['error' => 'Replay detected'])->setStatusCode(400);
         }
 
-        // Store UUID for the duration of the tolerance window
-        $cache->set($cacheKey, true, $tolerance);
-
         // 4. Signature verification
         if (!str_contains($signature, '=')) {
             Craft::warning('Mailomat webhook: malformed signature header', __METHOD__);
@@ -79,7 +77,7 @@ class WebhookController extends Controller
             return $this->asJson(['error' => 'Invalid signature algorithm'])->setStatusCode(400);
         }
 
-        $secret = App::mailSettings()['transportSettings']['webhookSecret'];
+        $secret = $this->getWebhookSecret();
 
         if (!$secret) {
             Craft::error('Mailomat webhook: missing webhook secret', __METHOD__);
@@ -98,21 +96,41 @@ class WebhookController extends Controller
             return $this->asJson(['error' => 'Invalid signature'])->setStatusCode(401);
         }
 
+        // Store UUID only once the signature is valid, so a rejected request cannot block a legitimate retry
+        $cache->set($cacheKey, true, $tolerance);
+
         // 5. Process the event (request is now trusted)
         $body = Json::decodeIfJson($request->getRawBody());
 
         Craft::info('Mailomat webhook verified', __METHOD__);
 
-        if (is_array($body)) {
-            $eventType = $body['eventType'] ?? null;
-            $email     = $body['email'] ?? $body['recipient'] ?? null;
+        if (is_array($body) && !empty($body['eventType'])) {
+            $email = $body['email'] ?? $body['recipient'] ?? null;
 
-            $this->triggerCustomEvent($eventType, $email, $body);
+            $this->triggerCustomEvent($body['eventType'], $email, $body);
         }
 
         return $this->asJson(['status' => 'ok'])->setStatusCode(200);
     }
 
+    /**
+     * Returns the parsed webhook secret from the settings screen that shows the called webhook URL.
+     */
+    protected function getWebhookSecret(): ?string
+    {
+        $transportSettings = App::mailSettings()->transportSettings;
+
+        // The "?key=" URL is shown in Campaign → Settings → Email, so use the Campaign transport settings unless Campaign uses the Craft email settings
+        if (
+            Craft::$app->getRequest()->getParam('key') !== null
+            && Craft::$app->plugins->isPluginEnabled('campaign')
+            && !Campaign::$plugin->settings->useCraftEmailSettings
+        ) {
+            $transportSettings = Campaign::$plugin->settings->transportSettings;
+        }
+
+        return App::parseEnv($transportSettings['webhookSecret'] ?? null) ?: null;
+    }
 
     protected function triggerCustomEvent(string $evenType, string $email = null, ?array $payload = []) :void
     {

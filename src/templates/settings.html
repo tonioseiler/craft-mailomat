@@ -24,22 +24,19 @@ errors: adapter.getErrors('webhookSecret')
 }) }}
 
 
-{% set isCampaignInstalled = craft.app.plugins.isPluginInstalled('campaign') %}
-{% set isCampaignEmailSettings = craft.app.request.getSegment(1) == 'campaign'
-and craft.app.request.getSegment(2) == 'settings'
-and craft.app.request.getSegment(3) == 'email'
-%}
+{# Campaign only processes webhooks on the "?key=" URL, so show that URL in both settings screens #}
+{% set campaignWebhookUrl = adapter.getCampaignWebhookUrl() %}
 
-{% if isCampaignInstalled and isCampaignEmailSettings %}
+{% if campaignWebhookUrl %}
 <div class="field">
     <div class="heading">
         <label>{{ "Craft Campaign Webhook URL"|t('craft-mailomat') }}</label>
     </div>
     <div class="input ltr">
-        <code>{{ adapter.getCampaignWebhookUrl() }}</code>
+        <code>{{ campaignWebhookUrl }}</code>
     </div>
     <p class="instructions">
-        {{ "Add this URL to your Mailomat webhook settings to enable bounce & complaint tracking in Craft Campaign."|t('craft-mailomat') }}
+        {{ "Add this URL to your Mailomat webhook settings to enable bounce & complaint tracking in Craft Campaign. Register exactly one webhook for this site in Mailomat. Its secret is read from Campaign → Settings → Email, or from the Craft email settings if Campaign uses them."|t('craft-mailomat') }}
     </p>
 </div>
 {% else %}

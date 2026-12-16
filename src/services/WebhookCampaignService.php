@@ -6,7 +6,6 @@ use Craft;
 use craft\base\Component;
 use furbo\craftmailomat\CraftMailomat;
 use putyourlightson\campaign\Campaign;
-use yii\log\Logger;
 
 class WebhookCampaignService extends Component
 {
@@ -17,7 +16,7 @@ class WebhookCampaignService extends Component
         $key = Craft::$app->request->getParam('key');
         $apiKey = Campaign::$plugin->settings->getApiKey();
 
-        if ($key === null || empty($apiKey) || $key != $apiKey) {
+        if (!is_string($key) || empty($apiKey) || !hash_equals($apiKey, $key)) {
             return false;
         }
 
@@ -26,7 +25,7 @@ class WebhookCampaignService extends Component
 
     public function callWebhook(string $event, string $email = null): bool
     {
-        CraftMailomat::$plugin->log('Webhook request: ' . Craft::$app->request->getRawBody(), [], Logger::LEVEL_WARNING);
+        CraftMailomat::$plugin->log('Webhook request: {event}', ['event' => $event]);
 
         if ($email === null) {
             return true;
